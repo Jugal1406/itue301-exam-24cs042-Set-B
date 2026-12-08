@@ -1,5 +1,6 @@
 const Doctor = require('../models/Doctor');
 const Appointment = require('../models/Appointment');
+const appointmentEvents = require('../events/appointmentEvents');
 
 const NEXT_STATUS = {
   booked: 'checked-in',
@@ -73,6 +74,15 @@ const bookAppointment = async (req, res, next) => {
       status: 'booked',
     });
 
+    appointmentEvents.emit('appointment-booked', {
+      appointmentNo: appointment.appointmentNo,
+      patientId: req.user.id,
+      doctorName: doctor.name,
+      date: appointment.date.toISOString().slice(0, 10),
+      timeSlot: appointment.timeSlot,
+      visitType: appointment.visitType,
+    });
+
     return res.status(201).json({
       success: true,
       message: 'Appointment booked successfully.',
@@ -138,15 +148,54 @@ const cancelAppointment = async (req, res, next) => {
   }
 };
 
+const getDoctorAppointments = async (req, res, next) => {
+  try {
+    const doctor = await Doctor.findOne({ userId: req.user.id }).lean();
+    if (!doctor) {
+      return res.status(404).json({
+        success: false,
+        message: 'No doctor profile is linked to this account.',
+      });
+    }
+
+    const appointments = await Appointment.find({ doctorId: doctor._id })
+      .sort({ date: -1, timeSlot: 1 })
+      .populate('patientId', 'name email phone');
+
+    return res.status(200).json({
+      success: true,
+      count: appointments.length,
+      appointments,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const updateAppointmentStatus = async (req, res, next) => {
   try {
     const { status } = req.body;
+    const doctor = await Doctor.findOne({ userId: req.user.id }).lean();
+    if (!doctor) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: no doctor profile is linked to this account.',
+      });
+    }
+
     const appointment = await Appointment.findById(req.params.id);
 
     if (!appointment) {
       return res.status(404).json({
         success: false,
         message: 'Appointment not found.',
+      });
+    }
+
+    if (appointment.doctorId.toString() !== doctor._id.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: you can only update appointments assigned to you.',
       });
     }
 
@@ -181,6 +230,7 @@ const updateAppointmentStatus = async (req, res, next) => {
 module.exports = {
   bookAppointment,
   getMyAppointments,
+  getDoctorAppointments,
   cancelAppointment,
   updateAppointmentStatus,
 };

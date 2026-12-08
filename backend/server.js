@@ -2,6 +2,7 @@ const express = require('express');
 const dotenv = require('dotenv');
 const cors = require('cors');
 const connectDB = require('./config/db');
+const registerAppointmentListeners = require('./listeners/appointmentReminder');
 const requestLogger = require('./middleware/requestLogger');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const authRoutes = require('./routes/authRoutes');
@@ -38,6 +39,7 @@ app.use(errorHandler);
 
 const startServer = async () => {
   await connectDB();
+  registerAppointmentListeners();
   app.listen(PORT, () => {
     console.log(`MediSlot server running at http://localhost:${PORT}`);
   });

@@ -40,24 +40,10 @@ const seed = async () => {
   try {
     await connectDB();
 
-    for (const docData of DOCTORS) {
-      const existingDoctor = await Doctor.findOne({
-        name: docData.name,
-        specialization: docData.specialization,
-      });
-
-      if (!existingDoctor) {
-        await Doctor.create(docData);
-        console.log(`Seeded doctor: ${docData.name} (${docData.specialization})`);
-      } else {
-        console.log(`Doctor already exists: ${docData.name}`);
-      }
-    }
-
-    const existingDoctorUser = await User.findOne({ email: DOCTOR_ACCOUNT.email });
-    if (!existingDoctorUser) {
+    let doctorUser = await User.findOne({ email: DOCTOR_ACCOUNT.email });
+    if (!doctorUser) {
       const hashedPassword = await bcrypt.hash(DOCTOR_ACCOUNT.password, 10);
-      await User.create({
+      doctorUser = await User.create({
         name: DOCTOR_ACCOUNT.name,
         email: DOCTOR_ACCOUNT.email,
         password: hashedPassword,
@@ -67,6 +53,31 @@ const seed = async () => {
       console.log('Seeded doctor login account.');
     } else {
       console.log(`Doctor account already exists: ${DOCTOR_ACCOUNT.email}`);
+    }
+
+    for (const docData of DOCTORS) {
+      const existingDoctor = await Doctor.findOne({
+        name: docData.name,
+        specialization: docData.specialization,
+      });
+
+      const isPrimaryDoctor = docData.name === DOCTOR_ACCOUNT.name;
+
+      if (!existingDoctor) {
+        await Doctor.create({
+          ...docData,
+          userId: isPrimaryDoctor ? doctorUser._id : null,
+        });
+        console.log(`Seeded doctor: ${docData.name} (${docData.specialization})`);
+      } else {
+        if (isPrimaryDoctor && !existingDoctor.userId) {
+          existingDoctor.userId = doctorUser._id;
+          await existingDoctor.save();
+          console.log(`Linked ${docData.name} to doctor user account.`);
+        } else {
+          console.log(`Doctor already exists: ${docData.name}`);
+        }
+      }
     }
 
     console.log('\n--- Demo Doctor Login Credentials ---');
