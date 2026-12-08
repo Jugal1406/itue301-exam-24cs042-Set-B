@@ -1,6 +1,12 @@
 const express = require('express');
 const dotenv = require('dotenv');
 const cors = require('cors');
+const connectDB = require('./config/db');
+const requestLogger = require('./middleware/requestLogger');
+const { notFound, errorHandler } = require('./middleware/errorHandler');
+const authRoutes = require('./routes/authRoutes');
+const doctorRoutes = require('./routes/doctorRoutes');
+const appointmentRoutes = require('./routes/appointmentRoutes');
 
 dotenv.config();
 
@@ -14,6 +20,7 @@ app.use(
     credentials: true,
   })
 );
+app.use(requestLogger);
 
 app.get('/health', (req, res) => {
   res.status(200).json({
@@ -22,6 +29,18 @@ app.get('/health', (req, res) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`MediSlot server running at http://localhost:${PORT}`);
-});
+app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/doctors', doctorRoutes);
+app.use('/api/v1/appointments', appointmentRoutes);
+
+app.use(notFound);
+app.use(errorHandler);
+
+const startServer = async () => {
+  await connectDB();
+  app.listen(PORT, () => {
+    console.log(`MediSlot server running at http://localhost:${PORT}`);
+  });
+};
+
+startServer();
